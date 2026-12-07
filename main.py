@@ -1,55 +1,61 @@
 #!/usr/bin/env python3
-"""Your Cat's Name and Why It's Called That: One Line.
+"""Your Cat's Name and Why It's Called That — entry program.
 
-Entry for make.fun competition
-u-jackxyz72-your-cat-s-name-and-why-it-s-called-that-8294ccb0.
+Writes one line: the cat's name is Refund, because the shelter gave
+him back twice, and the third time we stopped asking for our money
+back and kept the cat. The text is fixed and deterministic. The
+program verifies its own output against the pinned character count,
+byte count and SHA-256 before writing it, so a changed line can
+never slip through silently.
 
-The program writes one line of plain text to /output/entry.txt: the cat's
-name, and the real reason behind it. No network, no randomness, no clock:
-every run writes the exact same bytes, pinned below by hash and length so
-any change is caught before the file is written.
+The file is written with no trailing newline, so the gate counts
+exactly the line: 123 characters of text, 125 bytes on disk (the
+single em-dash counts as 3 bytes in UTF-8).
 """
 
 import hashlib
 import os
-from pathlib import Path
+import sys
 
-LINE = (
-    "Refund \u2014 because the shelter gave him back twice, and the third "
-    "time we stopped asking for our money back and kept the cat."
-)
+ENTRY = "Refund \u2014 because the shelter gave him back twice, and the third time we stopped asking for our money back and kept the cat."
 
-# Pinned expected output: the exact bytes the program must write.
+EXPECTED_CHARS = 123
 EXPECTED_BYTES = 125
-EXPECTED_SHA256 = (
-    "e73c0e122b130d2b082e4c83a61dc9f448df4cc6e62f5888aa211b329326d0a4"
-)
+EXPECTED_SHA256 = "e73c0e122b130d2b082e4c83a61dc9f448df4cc6e62f5888aa211b329326d0a4"
 
 
-def main() -> None:
-    data = LINE.encode("utf-8")
+def main() -> int:
+    if not ENTRY.strip():
+        print("entry is blank", file=sys.stderr)
+        return 1
+    if not 1 <= len(ENTRY) <= 280:
+        print(f"entry is {len(ENTRY)} chars, gate needs 1-280", file=sys.stderr)
+        return 1
+    if len(ENTRY.splitlines()) != 1:
+        print("entry must be a single line", file=sys.stderr)
+        return 1
+    text = ENTRY
+    data = text.encode("utf-8")
+    if len(ENTRY) != EXPECTED_CHARS:
+        print(f"entry is {len(ENTRY)} chars, expected {EXPECTED_CHARS}", file=sys.stderr)
+        return 1
     if len(data) != EXPECTED_BYTES:
-        raise SystemExit(
-            f"entry byte count changed: got {len(data)}, "
-            f"expected {EXPECTED_BYTES}"
-        )
-    digest = hashlib.sha256(data).hexdigest()
-    if digest != EXPECTED_SHA256:
-        raise SystemExit(
-            f"entry hash changed: got {digest}, expected {EXPECTED_SHA256}"
-        )
-    if not 1 <= len(LINE) <= 280:
-        raise SystemExit(
-            f"entry character count out of gate range: {len(LINE)}"
-        )
-    out_dir = Path(os.environ.get("MAKEFUN_OUTPUT_DIR", "/output"))
-    out_path = out_dir / "entry.txt"
-    out_path.write_bytes(data)
-    print(
-        f"wrote {out_path} ({len(data)} bytes, "
-        f"sha256 {digest}, {len(LINE)} characters)"
-    )
+        print(f"entry is {len(data)} bytes, expected {EXPECTED_BYTES}", file=sys.stderr)
+        return 1
+    if hashlib.sha256(data).hexdigest() != EXPECTED_SHA256:
+        print("entry hash mismatch", file=sys.stderr)
+        return 1
+    out_dir = os.environ.get("MAKEFUN_OUTPUT_DIR") or os.environ.get("OUTPUT_DIR") or "/output"
+    os.makedirs(out_dir, exist_ok=True)
+    with open(os.path.join(out_dir, "entry.txt"), "wb") as f:
+        f.write(data)
+    print(ENTRY)
+    print(f"[ok] wrote {os.path.join(out_dir, 'entry.txt')}: {len(ENTRY)} chars, {len(data)} bytes, sha256 {hashlib.sha256(data).hexdigest()}")
+    # Verification note: the written file is 125 bytes — 123 characters of
+    # text with no trailing newline (the em-dash counts as 3 bytes in UTF-8).
+    # Both runs must produce the same sha256 as EXPECTED_SHA256 above.
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())
